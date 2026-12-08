@@ -1,0 +1,7 @@
+$kind: http-request
+url: "{{baseUrl}}/appointments/{{appointmentId}}/status"
+method: PATCH
+headers:
+  Authorization: Bearer {{doctorToken}}
+  Content-Type: application/json
+order: 9000

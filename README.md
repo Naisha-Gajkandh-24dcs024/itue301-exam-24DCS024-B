@@ -10,7 +10,7 @@ MediSlot is a multi-speciality clinic appointment booking and care-coordination 
 
 ## Technology Stack
 
-- **Frontend:** React 18 (Vite), React Router DOM, Context API (`AuthContext`), CSS3, Fetch API
+- **Frontend:** React 18 (Vite), React Router DOM, Context API (`AuthContext`), `@google/model-viewer` (3D `.glb` showcase), CSS3, Fetch API
 - **Backend:** Node.js, Express.js, `jsonwebtoken`, `bcrypt`, `node-cache`, Node.js `EventEmitter`
 - **Database:** MongoDB with Mongoose ODM
 
@@ -28,7 +28,8 @@ itue301-exam-24DCS024-A/
 │   ├── controllers/
 │   │   ├── appointmentController.js
 │   │   ├── authController.js
-│   │   └── doctorController.js
+│   │   ├── doctorController.js
+│   │   └── notificationController.js
 │   ├── events/appointmentEvents.js
 │   ├── listeners/reminderListener.js
 │   ├── middleware/
@@ -44,29 +45,42 @@ itue301-exam-24DCS024-A/
 │   ├── routes/
 │   │   ├── appointmentRoutes.js
 │   │   ├── authRoutes.js
-│   │   └── doctorRoutes.js
+│   │   ├── doctorRoutes.js
+│   │   └── notificationRoutes.js
 │   ├── utils/cache.js
 │   ├── package.json
 │   ├── seed.js
 │   └── server.js
+├── postman/
+│   └── MediSlot_ITUE301_Collection.json
 └── frontend/
     ├── index.html
     ├── package.json
     ├── vite.config.js
+    ├── public/models/
+    │   ├── medicine-pills.glb
+    │   └── stethoscope.glb
     └── src/
         ├── App.jsx
         ├── index.css
         ├── main.jsx
         ├── components/
         │   ├── AppointmentCard.jsx
+        │   ├── AppointmentDetailDrawer.jsx
+        │   ├── ConsultationEditorModal.jsx
+        │   ├── InteractiveModel3D.jsx
         │   ├── NavBar.jsx
+        │   ├── NotificationBell.jsx
         │   └── ProtectedRoute.jsx
         ├── context/AuthContext.jsx
+        ├── utils/printConsultationSummary.js
         └── pages/
             ├── BookAppointmentPage.jsx
             ├── DoctorPanel.jsx
+            ├── HealthRecordsPage.jsx
             ├── LoginPage.jsx
-            └── MyAppointmentsPage.jsx
+            ├── MyAppointmentsPage.jsx
+            └── PatientDashboardPage.jsx
 ```
 
 ---
@@ -119,8 +133,13 @@ npm run dev     # Starts Vite dev server on http://localhost:5173
 | `POST` | `/api/v1/appointments` | Patient | Book appointment (server fee, clash check, emits `appointment-booked`) |
 | `GET` | `/api/v1/appointments/my` | Patient | List logged-in patient's appointments (newest first, populated doctor) |
 | `GET` | `/api/v1/appointments/doctor` | Doctor | List clinic appointments for the Doctor Panel |
+| `GET` | `/api/v1/appointments/:id` | Owner / Doctor | Fetch full appointment & consultation record |
 | `PATCH` | `/api/v1/appointments/:id/cancel` | Owner | Cancel own `booked` appointment (`403` if not owner) |
 | `PATCH` | `/api/v1/appointments/:id/status` | Doctor | Advance status: `booked` → `checked-in` → `in-consultation` → `completed` |
+| `PUT` | `/api/v1/appointments/:id/consultation` | Doctor | Save consultation notes, medicines, care/precautions & follow-up |
+| `GET` | `/api/v1/notifications` | Authenticated | List user notifications and unread count |
+| `PATCH` | `/api/v1/notifications/:notifId/read` | Authenticated | Mark a notification as read |
+| `PATCH` | `/api/v1/notifications/read-all` | Authenticated | Mark all notifications as read |
 
 ### Authentication & Middleware Pipeline
 Every request passes through `requestLogger` (`[METHOD] [PATH] [STATUS] [RESPONSE-TIME ms]`). Protected routes pass through `authGuard` (verifies `Authorization: Bearer <token>` and attaches `req.user = { id, role }`), and role-restricted routes pass through `authorize(...roles)`. `POST /api/v1/appointments` also runs `validateAppointment` before any database call.
@@ -138,7 +157,7 @@ MediSlot reaches **Level 2** of the Richardson Maturity Model. It models distinc
 | Build Configuration | Main JS Bundle (`index-*.js`) | Lazy `DoctorPanel` Chunk | Notes |
 | --- | --- | --- | --- |
 | Before `React.lazy` | `[Pending baseline build]` | None | Measure if built with eager import |
-| After `React.lazy` + `Suspense` | `194.42 kB` (gzip: `61.98 kB`) | `7.76 kB` (gzip: `2.45 kB`) | Verified via `npm run build` (`DoctorPanel-DCCZ4LOj.js`) |
+| After `React.lazy` + `Suspense` | `1,306.16 kB` (gzip: `371.83 kB`, includes `@google/model-viewer`) | `16.91 kB` (gzip: `4.72 kB`) | Verified via `npm run build` (`DoctorPanel-B6S42EXX.js`) |
 
 ---
 

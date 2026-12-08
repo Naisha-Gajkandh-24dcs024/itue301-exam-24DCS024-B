@@ -1,0 +1,16 @@
+$kind: http-request
+url: "{{baseUrl}}/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "name": "Test Patient",
+      "email": "testpatient@medislot.in",
+      "phone": "9876501234",
+      "password": "Test@1234",
+      "role": "doctor"
+    }
+order: 1000

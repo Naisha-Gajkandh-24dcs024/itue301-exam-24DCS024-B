@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppointmentCard from '../components/AppointmentCard';
+import InteractiveModel3D from '../components/InteractiveModel3D';
 import { useAuth } from '../context/AuthContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
@@ -286,22 +287,32 @@ const MyAppointmentsPage = () => {
       )}
 
       {!loading && !error && filteredAppointments.length > 0 && (
-        <section className="appointments-grid">
-          {filteredAppointments.map((appt) => (
-            <AppointmentCard
-              key={appt._id || appt.appointmentNo}
-              appointmentNo={appt.appointmentNo}
-              doctorName={appt.doctorId?.name || 'Assigned Specialist'}
-              specialization={appt.doctorId?.specialization}
-              date={appt.date}
-              timeSlot={appt.timeSlot}
-              visitType={appt.visitType}
-              status={appt.status}
-              fee={appt.fee}
-              onCancel={requestCancelConfirmation}
+        <div className="clinical-split-layout">
+          <section className="appointments-grid">
+            {filteredAppointments.map((appt) => (
+              <AppointmentCard
+                key={appt._id || appt.appointmentNo}
+                appointmentNo={appt.appointmentNo}
+                doctorName={appt.doctorId?.name || 'Assigned Specialist'}
+                specialization={appt.doctorId?.specialization}
+                date={appt.date}
+                timeSlot={appt.timeSlot}
+                visitType={appt.visitType}
+                status={appt.status}
+                fee={appt.fee}
+                onCancel={requestCancelConfirmation}
+              />
+            ))}
+          </section>
+          <aside aria-label="3D stethoscope visual">
+            <InteractiveModel3D
+              src="/models/stethoscope.glb"
+              alt="Interactive 3D clinic stethoscope"
+              initialOrbit="0deg 75deg 105%"
+              className="model3d-side"
             />
-          ))}
-        </section>
+          </aside>
+        </div>
       )}
 
       {pendingCancelAppt && (

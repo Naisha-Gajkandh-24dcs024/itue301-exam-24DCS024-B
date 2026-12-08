@@ -11,6 +11,39 @@ const ALLOWED_SLOTS = [
   '12:30',
 ];
 
+const medicineSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: [true, 'Medicine name is required'], trim: true },
+    dosage: { type: String, required: [true, 'Dosage is required'], trim: true },
+    frequency: { type: String, required: [true, 'Frequency is required'], trim: true },
+    duration: { type: String, required: [true, 'Duration is required'], trim: true },
+    route: { type: String, trim: true, default: '' },
+    instructions: { type: String, trim: true, default: '' },
+    notes: { type: String, trim: true, default: '' },
+  },
+  { _id: true }
+);
+
+const consultationSchema = new mongoose.Schema(
+  {
+    consultationSummary: { type: String, trim: true, default: '' },
+    symptoms: { type: String, trim: true, default: '' },
+    diagnosis: { type: String, trim: true, default: '' },
+    clinicalNotes: { type: String, trim: true, default: '' },
+    medicines: { type: [medicineSchema], default: [] },
+    careInstructions: { type: [String], default: [] },
+    precautions: { type: [String], default: [] },
+    followUpRecommended: { type: Boolean, default: false },
+    followUpDate: { type: Date, default: null },
+    followUpInterval: { type: String, trim: true, default: '' },
+    followUpInstructions: { type: String, trim: true, default: '' },
+    recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    recordedAt: { type: Date },
+    updatedAt: { type: Date },
+  },
+  { _id: false }
+);
+
 const appointmentSchema = new mongoose.Schema(
   {
     appointmentNo: {
@@ -60,6 +93,20 @@ const appointmentSchema = new mongoose.Schema(
         message: 'Invalid appointment status',
       },
       default: 'booked',
+    },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+    statusHistory: [
+      {
+        status: { type: String, required: true },
+        timestamp: { type: Date, default: Date.now },
+      },
+    ],
+    consultation: {
+      type: consultationSchema,
+      default: null,
     },
   },
   {

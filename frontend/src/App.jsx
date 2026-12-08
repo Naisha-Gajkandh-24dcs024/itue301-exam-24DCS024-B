@@ -4,8 +4,10 @@ import NavBar from './components/NavBar';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import BookAppointmentPage from './pages/BookAppointmentPage';
+import HealthRecordsPage from './pages/HealthRecordsPage';
 import LoginPage from './pages/LoginPage';
 import MyAppointmentsPage from './pages/MyAppointmentsPage';
+import PatientDashboardPage from './pages/PatientDashboardPage';
 
 const DoctorPanel = lazy(() => import('./pages/DoctorPanel'));
 
@@ -16,6 +18,14 @@ const App = () => {
         <NavBar />
         <Routes>
           <Route path="/" element={<LoginPage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <PatientDashboardPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/book"
             element={
@@ -29,6 +39,14 @@ const App = () => {
             element={
               <ProtectedRoute>
                 <MyAppointmentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/health-records"
+            element={
+              <ProtectedRoute>
+                <HealthRecordsPage />
               </ProtectedRoute>
             }
           />

@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{baseUrl}}/appointments/{{appointmentId}}/cancel"
+method: PATCH
+headers:
+  Authorization: Bearer {{patientToken}}
+order: 8000

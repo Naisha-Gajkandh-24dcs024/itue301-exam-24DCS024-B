@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import ConsultationEditorModal from '../components/ConsultationEditorModal';
+import InteractiveModel3D from '../components/InteractiveModel3D';
 import { useAuth } from '../context/AuthContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
@@ -39,6 +41,7 @@ const DoctorPanel = () => {
   const [updatingApptId, setUpdatingApptId] = useState(null);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+  const [editingAppt, setEditingAppt] = useState(null);
 
   useEffect(() => {
     const loadDashboard = async () => {
@@ -251,98 +254,138 @@ const DoctorPanel = () => {
 
       <section className="surface-card">
         <h2 className="section-title">Patient Appointment Queue</h2>
-        {loading ? (
-          <div className="appointments-grid">
-            <div className="skeleton" />
-            <div className="skeleton" />
-          </div>
-        ) : appointments.length === 0 ? (
-          <p style={{ color: 'var(--charcoal-muted)', margin: 0 }}>
-            No patient appointments scheduled yet.
-          </p>
-        ) : (
-          <div className="appointments-grid">
-            {appointments.map((appt) => {
-              const nextLabel = NEXT_STATUS_LABEL[appt.status];
-              const activeStepIndex = WORKFLOW_STEPS.indexOf(appt.status);
-              const isUpdating = updatingApptId === appt._id;
+        <div className="clinical-split-layout">
+          <div>
+            {loading ? (
+              <div className="appointments-grid">
+                <div className="skeleton" />
+                <div className="skeleton" />
+              </div>
+            ) : appointments.length === 0 ? (
+              <p style={{ color: 'var(--charcoal-muted)', margin: 0 }}>
+                No patient appointments scheduled yet.
+              </p>
+            ) : (
+              <div className="appointments-grid">
+                {appointments.map((appt) => {
+                  const nextLabel = NEXT_STATUS_LABEL[appt.status];
+                  const activeStepIndex = WORKFLOW_STEPS.indexOf(appt.status);
+                  const isUpdating = updatingApptId === appt._id;
 
-              return (
-                <article key={appt._id} className="appointment-card">
-                  <div className="appointment-card-top">
-                    <div style={{ minWidth: 0 }}>
-                      <div className="appointment-no">{appt.appointmentNo}</div>
-                      <h3 className="appointment-doctor">
-                        {appt.patientId?.name || 'Patient'}
-                      </h3>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--charcoal-muted)' }}>
-                        {appt.doctorId?.name || 'Doctor'}
+                  return (
+                    <article key={appt._id} className="appointment-card">
+                      <div className="appointment-card-top">
+                        <div style={{ minWidth: 0 }}>
+                          <div className="appointment-no">{appt.appointmentNo}</div>
+                          <h3 className="appointment-doctor">
+                            {appt.patientId?.name || 'Patient'}
+                          </h3>
+                          <div style={{ fontSize: '0.8rem', color: 'var(--charcoal-muted)' }}>
+                            {appt.doctorId?.name || 'Doctor'}
+                          </div>
+                        </div>
+                        <span className="role-pill">{appt.status}</span>
                       </div>
-                    </div>
-                    <span className="role-pill">{appt.status}</span>
-                  </div>
 
-                  <div className="mini-timeline" aria-label={`Clinical workflow: ${appt.status}`}>
-                    {WORKFLOW_STEPS.map((step, idx) => (
-                      <span
-                        key={step}
-                        className={`timeline-step ${
-                          appt.status === 'cancelled'
-                            ? 'cancelled'
-                            : idx <= activeStepIndex
-                              ? 'done'
-                              : ''
-                        }`}
-                        title={step}
-                      />
-                    ))}
-                  </div>
+                      <div className="mini-timeline" aria-label={`Clinical workflow: ${appt.status}`}>
+                        {WORKFLOW_STEPS.map((step, idx) => (
+                          <span
+                            key={step}
+                            className={`timeline-step ${
+                              appt.status === 'cancelled'
+                                ? 'cancelled'
+                                : idx <= activeStepIndex
+                                  ? 'done'
+                                  : ''
+                            }`}
+                            title={step}
+                          />
+                        ))}
+                      </div>
 
-                  <div className="appointment-meta">
-                    <div>
-                      <span className="meta-label">Date</span>
-                      <span className="meta-value">{formatDateDDMMYYYY(appt.date)}</span>
-                    </div>
-                    <div>
-                      <span className="meta-label">Time Slot</span>
-                      <span className="meta-value">{appt.timeSlot}</span>
-                    </div>
-                    <div>
-                      <span className="meta-label">Visit Type</span>
-                      <span className="meta-value" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                        <span style={{ textTransform: 'capitalize' }}>{appt.visitType}</span>
-                        {appt.visitType === 'video' && <span className="video-badge">VIDEO</span>}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="meta-label">Fee</span>
-                      <span className="meta-value">₹{appt.fee}</span>
-                    </div>
-                  </div>
+                      <div className="appointment-meta">
+                        <div>
+                          <span className="meta-label">Date</span>
+                          <span className="meta-value">{formatDateDDMMYYYY(appt.date)}</span>
+                        </div>
+                        <div>
+                          <span className="meta-label">Time Slot</span>
+                          <span className="meta-value">{appt.timeSlot}</span>
+                        </div>
+                        <div>
+                          <span className="meta-label">Visit Type</span>
+                          <span className="meta-value" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                            <span style={{ textTransform: 'capitalize' }}>{appt.visitType}</span>
+                            {appt.visitType === 'video' && <span className="video-badge">VIDEO</span>}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="meta-label">Fee</span>
+                          <span className="meta-value">₹{appt.fee}</span>
+                        </div>
+                      </div>
 
-                  <div className="appointment-card-footer">
-                    <span style={{ fontSize: '0.8rem', color: 'var(--charcoal-muted)' }}>
-                      {appt.patientId?.phone || 'No phone'}
-                    </span>
-                    {nextLabel && (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={isUpdating}
-                        style={{ minHeight: '36px', padding: '6px 14px', fontSize: '0.85rem' }}
-                        onClick={() => handleAdvanceStatus(appt._id)}
-                      >
-                        {isUpdating && <span className="spinner-ring light" aria-hidden="true" />}
-                        {isUpdating ? 'Updating…' : nextLabel}
-                      </button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+                      <div className="appointment-card-footer">
+                        <span style={{ fontSize: '0.8rem', color: 'var(--charcoal-muted)' }}>
+                          {appt.patientId?.phone || 'No phone'}
+                        </span>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          {['in-consultation', 'completed'].includes(appt.status) && (
+                            <button
+                              type="button"
+                              className="btn btn-outline"
+                              style={{ minHeight: '36px', padding: '6px 12px', fontSize: '0.82rem' }}
+                              onClick={() => setEditingAppt(appt)}
+                            >
+                              {appt.consultation?.recordedAt ? 'Edit Record' : 'Record Consultation'}
+                            </button>
+                          )}
+                          {nextLabel && (
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              disabled={isUpdating}
+                              style={{ minHeight: '36px', padding: '6px 14px', fontSize: '0.85rem' }}
+                              onClick={() => handleAdvanceStatus(appt._id)}
+                            >
+                              {isUpdating && <span className="spinner-ring light" aria-hidden="true" />}
+                              {isUpdating ? 'Updating…' : nextLabel}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        )}
+          <aside aria-label="Doctor 3D stethoscope visual">
+            <InteractiveModel3D
+              src="/models/stethoscope.glb"
+              alt="Interactive 3D doctor stethoscope"
+              initialOrbit="35deg 72deg 105%"
+              className="model3d-side"
+            />
+          </aside>
+        </div>
       </section>
+
+      {editingAppt && (
+        <ConsultationEditorModal
+          appointment={editingAppt}
+          onClose={() => setEditingAppt(null)}
+          onSaved={(updatedAppt) => {
+            setAppointments((prev) =>
+              prev.map((a) => (a._id === updatedAppt._id ? updatedAppt : a))
+            );
+            setEditingAppt(null);
+            setFeedback(
+              `Consultation record saved for ${updatedAppt.appointmentNo} (${updatedAppt.status}).`
+            );
+          }}
+        />
+      )}
     </main>
   );
 };

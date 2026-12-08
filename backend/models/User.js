@@ -34,6 +34,20 @@ const userSchema = new mongoose.Schema(
       },
       default: 'patient',
     },
+    notifications: [
+      {
+        title: { type: String, required: true, trim: true },
+        message: { type: String, required: true, trim: true },
+        type: {
+          type: String,
+          enum: ['booking', 'cancellation', 'status', 'consultation', 'followup'],
+          default: 'booking',
+        },
+        appointmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Appointment' },
+        read: { type: Boolean, default: false },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   {
     timestamps: true,

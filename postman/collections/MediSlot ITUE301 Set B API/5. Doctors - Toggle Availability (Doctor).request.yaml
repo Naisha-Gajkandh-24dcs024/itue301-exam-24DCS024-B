@@ -1,0 +1,7 @@
+$kind: http-request
+url: "{{baseUrl}}/doctors/{{doctorId}}"
+method: PATCH
+headers:
+  Authorization: Bearer {{doctorToken}}
+  Content-Type: application/json
+order: 5000

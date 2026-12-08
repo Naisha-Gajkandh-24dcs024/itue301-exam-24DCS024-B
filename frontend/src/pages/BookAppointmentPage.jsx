@@ -172,18 +172,26 @@ const BookAppointmentPage = () => {
         </Link>
       </div>
 
-      <div className="booking-stepper" aria-label="Booking progress">
+      <div className="booking-stepper-5" aria-label="Booking progress">
         <div className={`stepper-item ${selectedDoctor ? 'active' : ''}`}>
           <span className="stepper-num">1</span>
-          <span>Select Specialist</span>
+          <span>Doctor</span>
         </div>
         <div className={`stepper-item ${date && timeSlot ? 'active' : ''}`}>
           <span className="stepper-num">2</span>
-          <span>Date &amp; 30-Min Slot</span>
+          <span>Date &amp; Time</span>
         </div>
         <div className={`stepper-item ${visitType ? 'active' : ''}`}>
           <span className="stepper-num">3</span>
-          <span>Visit Mode &amp; Confirm</span>
+          <span>Visit Type</span>
+        </div>
+        <div className={`stepper-item ${selectedDoctor && date && timeSlot ? 'active' : ''}`}>
+          <span className="stepper-num">4</span>
+          <span>Review</span>
+        </div>
+        <div className={`stepper-item ${bookedNo ? 'active' : ''}`}>
+          <span className="stepper-num">5</span>
+          <span>Confirmed</span>
         </div>
       </div>
 
