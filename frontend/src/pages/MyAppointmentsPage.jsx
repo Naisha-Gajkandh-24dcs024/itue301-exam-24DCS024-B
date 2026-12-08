@@ -18,8 +18,7 @@ const AnimatedCounter = ({ value }) => {
       setDisplay(0);
       return;
     }
-    const stepMs = 20;
-    const steps = 15;
+    const steps = 12;
     const increment = target / steps;
     const timer = setInterval(() => {
       start += increment;
@@ -29,7 +28,7 @@ const AnimatedCounter = ({ value }) => {
       } else {
         setDisplay(Math.floor(start));
       }
-    }, stepMs);
+    }, 22);
     return () => clearInterval(timer);
   }, [value]);
 
@@ -44,9 +43,14 @@ const MyAppointmentsPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionMsg, setActionMsg] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const [statusFilter, setStatusFilter] = useState('All');
   const [visitTypeFilter, setVisitTypeFilter] = useState('All');
+
+  // Confirmation modal state
+  const [pendingCancelAppt, setPendingCancelAppt] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     const fetchAppointments = async () => {
@@ -81,13 +85,21 @@ const MyAppointmentsPage = () => {
     fetchAppointments();
   }, [token, logout, navigate]);
 
-  const handleCancel = async (appointmentNo) => {
+  const requestCancelConfirmation = (appointmentNo) => {
     setActionMsg('');
+    setActionError('');
     const target = appointments.find((a) => a.appointmentNo === appointmentNo);
-    if (!target) return;
+    if (target) {
+      setPendingCancelAppt(target);
+    }
+  };
 
+  const confirmCancel = async () => {
+    if (!pendingCancelAppt) return;
+    setCancelling(true);
+    setActionError('');
     try {
-      const res = await fetch(`${API_URL}/appointments/${target._id}/cancel`, {
+      const res = await fetch(`${API_URL}/appointments/${pendingCancelAppt._id}/cancel`, {
         method: 'PATCH',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -102,17 +114,24 @@ const MyAppointmentsPage = () => {
 
       const data = await res.json();
       if (!res.ok) {
-        setActionMsg(data.message || 'Unable to cancel appointment.');
+        setActionError(data.message || 'Unable to cancel this appointment.');
+        setPendingCancelAppt(null);
         return;
       }
 
       // Update state directly from server response without re-fetching
       setAppointments((prev) =>
-        prev.map((item) => (item._id === target._id ? data.appointment : item))
+        prev.map((item) => (item._id === pendingCancelAppt._id ? data.appointment : item))
       );
-      setActionMsg(`Appointment ${appointmentNo} has been cancelled.`);
+      setActionMsg(
+        `Appointment ${pendingCancelAppt.appointmentNo} has been cancelled and the slot is now released.`
+      );
+      setPendingCancelAppt(null);
     } catch {
-      setActionMsg('Network error while cancelling appointment.');
+      setActionError('Unable to reach the server to cancel this appointment.');
+      setPendingCancelAppt(null);
+    } finally {
+      setCancelling(false);
     }
   };
 
@@ -122,8 +141,14 @@ const MyAppointmentsPage = () => {
       (visitTypeFilter === 'All' || a.visitType === visitTypeFilter)
   );
 
+  const hasActiveFilters = statusFilter !== 'All' || visitTypeFilter !== 'All';
   const bookedCount = appointments.filter((a) => a.status === 'booked').length;
   const completedCount = appointments.filter((a) => a.status === 'completed').length;
+
+  const resetFilters = () => {
+    setStatusFilter('All');
+    setVisitTypeFilter('All');
+  };
 
   return (
     <main className="main-container page-enter">
@@ -131,7 +156,7 @@ const MyAppointmentsPage = () => {
         <div>
           <h1 className="page-title">My Appointments</h1>
           <p className="page-subtitle">
-            Track upcoming consultations, filter by status or visit mode, and manage cancellations.
+            View upcoming consultations, filter by status or visit type, and manage cancellations.
           </p>
         </div>
         <Link to="/book" className="btn btn-primary">
@@ -141,34 +166,34 @@ const MyAppointmentsPage = () => {
 
       <section className="stats-row" aria-label="Appointment statistics">
         <div className="stat-card">
+          <div className="stat-label">Total Appointments</div>
           <div className="stat-value">
             <AnimatedCounter value={appointments.length} />
           </div>
-          <div className="stat-label">Total Appointments</div>
         </div>
         <div className="stat-card">
+          <div className="stat-label">Upcoming (Booked)</div>
           <div className="stat-value">
             <AnimatedCounter value={bookedCount} />
           </div>
-          <div className="stat-label">Upcoming (Booked)</div>
         </div>
         <div className="stat-card">
+          <div className="stat-label">Completed Visits</div>
           <div className="stat-value">
             <AnimatedCounter value={completedCount} />
           </div>
-          <div className="stat-label">Completed Visits</div>
         </div>
       </section>
 
       <section className="filter-bar" aria-label="Filter appointments">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="filter-group">
           <label className="form-label" htmlFor="filter-status" style={{ margin: 0 }}>
             Status:
           </label>
           <select
             id="filter-status"
             className="form-control"
-            style={{ width: 'auto', minWidth: '150px' }}
+            style={{ width: 'auto', minWidth: '150px', minHeight: '38px' }}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -180,14 +205,14 @@ const MyAppointmentsPage = () => {
           </select>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div className="filter-group">
           <label className="form-label" htmlFor="filter-visit" style={{ margin: 0 }}>
             Visit Type:
           </label>
           <select
             id="filter-visit"
             className="form-control"
-            style={{ width: 'auto', minWidth: '140px' }}
+            style={{ width: 'auto', minWidth: '140px', minHeight: '38px' }}
             value={visitTypeFilter}
             onChange={(e) => setVisitTypeFilter(e.target.value)}
           >
@@ -199,14 +224,30 @@ const MyAppointmentsPage = () => {
           </select>
         </div>
 
-        <span style={{ marginLeft: 'auto', fontSize: '0.85rem', color: 'var(--charcoal-muted)' }}>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ minHeight: '36px', padding: '6px 12px', fontSize: '0.84rem' }}
+            onClick={resetFilters}
+          >
+            Reset Filters
+          </button>
+        )}
+
+        <span style={{ marginLeft: 'auto', fontSize: '0.84rem', color: 'var(--charcoal-muted)', fontWeight: 500 }}>
           Showing {filteredAppointments.length} of {appointments.length}
         </span>
       </section>
 
       {actionMsg && (
-        <div className="alert alert-success" role="status" style={{ marginBottom: '18px' }}>
+        <div className="alert alert-success" role="status" style={{ marginBottom: '16px' }}>
           {actionMsg}
+        </div>
+      )}
+      {actionError && (
+        <div className="alert alert-error" role="alert" style={{ marginBottom: '16px' }}>
+          {actionError}
         </div>
       )}
 
@@ -225,17 +266,21 @@ const MyAppointmentsPage = () => {
       )}
 
       {!loading && !error && filteredAppointments.length === 0 && (
-        <div className="surface-card" style={{ textAlign: 'center', padding: '42px 24px' }}>
-          <h2 style={{ fontSize: '1.6rem', marginBottom: '8px' }}>No appointments found</h2>
-          <p style={{ color: 'var(--charcoal-muted)', marginBottom: '18px' }}>
+        <div className="surface-card" style={{ textAlign: 'center', padding: '38px 24px' }}>
+          <h2 style={{ fontSize: '1.35rem', marginBottom: '6px' }}>No appointments found</h2>
+          <p style={{ color: 'var(--charcoal-muted)', marginBottom: '18px', fontSize: '0.92rem' }}>
             {appointments.length === 0
-              ? 'You have not booked any appointments yet.'
-              : 'No appointments match the selected status and visit type filters.'}
+              ? 'You have not booked any clinic appointments yet.'
+              : 'No appointments match your current status and visit type filters.'}
           </p>
-          {appointments.length === 0 && (
+          {appointments.length === 0 ? (
             <Link to="/book" className="btn btn-primary">
               Book Your First Appointment
             </Link>
+          ) : (
+            <button type="button" className="btn btn-outline" onClick={resetFilters}>
+              Reset Filters
+            </button>
           )}
         </div>
       )}
@@ -247,15 +292,51 @@ const MyAppointmentsPage = () => {
               key={appt._id || appt.appointmentNo}
               appointmentNo={appt.appointmentNo}
               doctorName={appt.doctorId?.name || 'Assigned Specialist'}
+              specialization={appt.doctorId?.specialization}
               date={appt.date}
               timeSlot={appt.timeSlot}
               visitType={appt.visitType}
               status={appt.status}
               fee={appt.fee}
-              onCancel={handleCancel}
+              onCancel={requestCancelConfirmation}
             />
           ))}
         </section>
+      )}
+
+      {pendingCancelAppt && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cancel-dialog-title">
+          <div className="modal-card">
+            <h2 id="cancel-dialog-title" style={{ fontSize: '1.25rem', marginBottom: '8px' }}>
+              Cancel Appointment?
+            </h2>
+            <p style={{ fontSize: '0.9rem', color: 'var(--charcoal-muted)', marginBottom: '18px' }}>
+              Are you sure you want to cancel appointment{' '}
+              <strong>{pendingCancelAppt.appointmentNo}</strong> with{' '}
+              <strong>{pendingCancelAppt.doctorId?.name || 'your doctor'}</strong>? Cancelling will
+              immediately release the {pendingCancelAppt.timeSlot} slot for other patients.
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={cancelling}
+                onClick={() => setPendingCancelAppt(null)}
+              >
+                Keep Booking
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger-soft"
+                disabled={cancelling}
+                onClick={confirmCancel}
+              >
+                {cancelling && <span className="spinner-ring" aria-hidden="true" />}
+                {cancelling ? 'Cancelling…' : 'Confirm Cancellation'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

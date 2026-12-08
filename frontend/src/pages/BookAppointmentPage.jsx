@@ -15,23 +15,49 @@ const ALLOWED_SLOTS = [
   '12:30',
 ];
 
-const getTodayInputDate = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
+const formatInputDate = (d) => {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+};
+
+const getTodayInputDate = () => formatInputDate(new Date());
+
+const getTomorrowInputDate = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return formatInputDate(d);
+};
+
+const isSlotPassedToday = (slot, selectedDate) => {
+  if (selectedDate !== getTodayInputDate()) return false;
+  const now = new Date();
+  const [hour, minute] = slot.split(':').map(Number);
+  return hour * 60 + minute <= now.getHours() * 60 + now.getMinutes();
+};
+
+const formatDisplayDate = (isoDate) => {
+  if (!isoDate || !isoDate.includes('-')) return '--/--/----';
+  const [y, m, d] = isoDate.split('-');
+  return `${d}/${m}/${y}`;
 };
 
 const BookAppointmentPage = () => {
   const { token, logout } = useAuth();
   const navigate = useNavigate();
 
+  const todayStr = getTodayInputDate();
+  const allTodaySlotsPassed = ALLOWED_SLOTS.every((s) => isSlotPassedToday(s, todayStr));
+
   const [doctors, setDoctors] = useState([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
   const [doctorId, setDoctorId] = useState('');
-  const [date, setDate] = useState(getTodayInputDate());
-  const [timeSlot, setTimeSlot] = useState(ALLOWED_SLOTS[0]);
+  const [date, setDate] = useState(allTodaySlotsPassed ? getTomorrowInputDate() : todayStr);
+  const [timeSlot, setTimeSlot] = useState(() => {
+    const initialDate = allTodaySlotsPassed ? getTomorrowInputDate() : todayStr;
+    return ALLOWED_SLOTS.find((s) => !isSlotPassedToday(s, initialDate)) || ALLOWED_SLOTS[0];
+  });
   const [visitType, setVisitType] = useState('in-person');
 
   const [submitting, setSubmitting] = useState(false);
@@ -45,7 +71,7 @@ const BookAppointmentPage = () => {
         const res = await fetch(`${API_URL}/doctors`);
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(data.message || 'Failed to load doctors.');
+          throw new Error(data.message || 'Failed to load specialists.');
         }
         const list = data.doctors || [];
         setDoctors(list);
@@ -53,8 +79,8 @@ const BookAppointmentPage = () => {
         if (firstAvailable) {
           setDoctorId(firstAvailable._id);
         }
-      } catch (err) {
-        setError(err.message || 'Unable to load doctors.');
+      } catch {
+        setError('Unable to load specialists right now. Please refresh and try again.');
       } finally {
         setLoadingDoctors(false);
       }
@@ -63,13 +89,25 @@ const BookAppointmentPage = () => {
     fetchDoctors();
   }, []);
 
-  // Derive payable fee during render (never stored in separate state)
+  const handleDateChange = (nextDate) => {
+    setDate(nextDate);
+    if (isSlotPassedToday(timeSlot, nextDate)) {
+      const nextValid = ALLOWED_SLOTS.find((s) => !isSlotPassedToday(s, nextDate));
+      setTimeSlot(nextValid || '');
+    }
+  };
+
+  // Derive fees during render (never stored in separate state)
   const selectedDoctor = doctors.find((d) => d._id === doctorId) || null;
+  const originalFee = selectedDoctor ? selectedDoctor.consultationFee : 0;
   const payableFee = selectedDoctor
     ? visitType === 'video'
-      ? Math.round(selectedDoctor.consultationFee * 0.8)
-      : selectedDoctor.consultationFee
+      ? Math.round(originalFee * 0.8)
+      : originalFee
     : 0;
+  const discountAmount = originalFee - payableFee;
+
+  const noSlotsLeftForSelectedDate = ALLOWED_SLOTS.every((s) => isSlotPassedToday(s, date));
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -77,7 +115,15 @@ const BookAppointmentPage = () => {
     setBookedNo('');
 
     if (!doctorId) {
-      setError('Please select an available doctor.');
+      setError('Please select an available specialist.');
+      return;
+    }
+    if (!date || date < todayStr) {
+      setError('Please select today or a future date.');
+      return;
+    }
+    if (!timeSlot || isSlotPassedToday(timeSlot, date)) {
+      setError('Please select an upcoming time slot.');
       return;
     }
 
@@ -100,13 +146,13 @@ const BookAppointmentPage = () => {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.message || 'Could not complete booking.');
+        setError(data.message || 'Could not complete booking. Please try another slot.');
         return;
       }
 
       setBookedNo(data.appointment?.appointmentNo || 'Confirmed');
     } catch {
-      setError('Network error while submitting appointment.');
+      setError('Unable to reach MediSlot server. Please check your connection.');
     } finally {
       setSubmitting(false);
     }
@@ -118,7 +164,7 @@ const BookAppointmentPage = () => {
         <div>
           <h1 className="page-title">Book an Appointment</h1>
           <p className="page-subtitle">
-            Select a specialist, date, and 30-minute consultation slot. Video visits include a 20% discount.
+            Choose a specialist, pick an open morning slot, and select your preferred visit mode.
           </p>
         </div>
         <Link to="/my-appointments" className="btn btn-outline">
@@ -126,20 +172,35 @@ const BookAppointmentPage = () => {
         </Link>
       </div>
 
+      <div className="booking-stepper" aria-label="Booking progress">
+        <div className={`stepper-item ${selectedDoctor ? 'active' : ''}`}>
+          <span className="stepper-num">1</span>
+          <span>Select Specialist</span>
+        </div>
+        <div className={`stepper-item ${date && timeSlot ? 'active' : ''}`}>
+          <span className="stepper-num">2</span>
+          <span>Date &amp; 30-Min Slot</span>
+        </div>
+        <div className={`stepper-item ${visitType ? 'active' : ''}`}>
+          <span className="stepper-num">3</span>
+          <span>Visit Mode &amp; Confirm</span>
+        </div>
+      </div>
+
       <div className="booking-layout">
         <section className="surface-card">
           {error && (
-            <div className="alert alert-error" role="alert" style={{ marginBottom: '18px' }}>
+            <div className="alert alert-error" role="alert" style={{ marginBottom: '16px' }}>
               {error}
             </div>
           )}
 
           {bookedNo && (
-            <div className="alert alert-success" role="status" style={{ marginBottom: '18px' }}>
+            <div className="alert alert-success" role="status" style={{ marginBottom: '16px' }}>
               <strong>Appointment Confirmed!</strong> Reference Number:{' '}
               <code>{bookedNo}</code>.{' '}
               <Link to="/my-appointments" style={{ textDecoration: 'underline', fontWeight: 600 }}>
-                Track in My Appointments
+                Go to My Appointments →
               </Link>
             </div>
           )}
@@ -150,8 +211,8 @@ const BookAppointmentPage = () => {
               {loadingDoctors ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 0' }}>
                   <span className="spinner-ring" aria-hidden="true" />
-                  <span style={{ color: 'var(--charcoal-muted)', fontSize: '0.92rem' }}>
-                    Loading available specialists…
+                  <span style={{ color: 'var(--charcoal-muted)', fontSize: '0.9rem' }}>
+                    Loading clinic specialists…
                   </span>
                 </div>
               ) : (
@@ -164,8 +225,26 @@ const BookAppointmentPage = () => {
                       className={`doctor-option ${doctorId === doc._id ? 'selected' : ''}`}
                       onClick={() => setDoctorId(doc._id)}
                     >
-                      <div style={{ fontWeight: 600, fontSize: '0.96rem' }}>{doc.name}</div>
-                      <div style={{ fontSize: '0.82rem', color: 'var(--charcoal-muted)', margin: '2px 0 8px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                        <div style={{ fontWeight: 600, fontSize: '0.96rem' }}>{doc.name}</div>
+                        <span
+                          style={{
+                            width: '26px',
+                            height: '26px',
+                            borderRadius: '6px',
+                            background: 'var(--bg-cream)',
+                            color: 'var(--forest)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0,
+                          }}
+                          aria-hidden="true"
+                        >
+                          +
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--charcoal-muted)', margin: '2px 0 10px' }}>
                         {doc.specialization}
                       </div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.82rem' }}>
@@ -174,10 +253,13 @@ const BookAppointmentPage = () => {
                         </span>
                         <span
                           style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
                             color: doc.isAvailable ? 'var(--forest)' : '#8F472D',
                             fontWeight: 600,
                           }}
                         >
+                          <span className={`status-dot ${doc.isAvailable ? 'available' : 'unavailable'}`} />
                           {doc.isAvailable ? 'Available' : 'Unavailable'}
                         </span>
                       </div>
@@ -187,61 +269,87 @@ const BookAppointmentPage = () => {
               )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px' }}>
-              <div className="form-group">
-                <label className="form-label" htmlFor="appt-date">
-                  2. Appointment Date
-                </label>
-                <input
-                  id="appt-date"
-                  type="date"
-                  className="form-control"
-                  min={getTodayInputDate()}
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
-              </div>
+            <div className="form-group">
+              <label className="form-label" htmlFor="appt-date">
+                2. Appointment Date
+              </label>
+              <input
+                id="appt-date"
+                type="date"
+                className="form-control"
+                style={{ maxWidth: '240px' }}
+                min={todayStr}
+                value={date}
+                onChange={(e) => handleDateChange(e.target.value)}
+                required
+              />
+              <span className="form-hint">
+                Selected: {formatDisplayDate(date)}
+                {noSlotsLeftForSelectedDate
+                  ? ' — All morning slots for today have passed. Please choose tomorrow or a future date.'
+                  : ''}
+              </span>
+            </div>
 
-              <div className="form-group">
-                <label className="form-label" htmlFor="appt-slot">
-                  3. Time Slot
-                </label>
-                <select
-                  id="appt-slot"
-                  className="form-control"
-                  value={timeSlot}
-                  onChange={(e) => setTimeSlot(e.target.value)}
-                >
-                  {ALLOWED_SLOTS.map((slot) => (
-                    <option key={slot} value={slot}>
-                      {slot}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="visit-type">
-                  4. Visit Type
-                </label>
-                <select
-                  id="visit-type"
-                  className="form-control"
-                  value={visitType}
-                  onChange={(e) => setVisitType(e.target.value)}
-                >
-                  <option value="in-person">In-person (100%)</option>
-                  <option value="video">Video (80% fee)</option>
-                </select>
+            <div className="form-group">
+              <span className="form-label">3. Select 30-Minute Time Slot</span>
+              <div className="slot-grid" role="radiogroup" aria-label="Time slots">
+                {ALLOWED_SLOTS.map((slot) => {
+                  const passed = isSlotPassedToday(slot, date);
+                  const selected = timeSlot === slot && !passed;
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      disabled={passed}
+                      className={`slot-btn ${selected ? 'selected' : ''}`}
+                      onClick={() => setTimeSlot(slot)}
+                      aria-pressed={selected}
+                    >
+                      <span>{slot}</span>
+                      {passed && (
+                        <span style={{ fontSize: '0.68rem', fontWeight: 500 }}>Passed</span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <div style={{ paddingTop: '6px' }}>
+            <div className="form-group">
+              <span className="form-label">4. Visit Type</span>
+              <div className="visit-type-grid">
+                <button
+                  type="button"
+                  className={`visit-card ${visitType === 'in-person' ? 'selected' : ''}`}
+                  onClick={() => setVisitType('in-person')}
+                >
+                  <div style={{ fontWeight: 600, fontSize: '0.94rem' }}>In-person Consultation</div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--charcoal-muted)', marginTop: '2px' }}>
+                    Standard clinic visit (100% fee)
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  className={`visit-card ${visitType === 'video' ? 'selected' : ''}`}
+                  onClick={() => setVisitType('video')}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ fontWeight: 600, fontSize: '0.94rem' }}>Video Consultation</span>
+                    <span className="video-badge">20% OFF</span>
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--charcoal-muted)', marginTop: '2px' }}>
+                    Remote consultation (80% fee)
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div style={{ paddingTop: '4px' }}>
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={submitting || loadingDoctors || !selectedDoctor}
+                disabled={submitting || loadingDoctors || !selectedDoctor || !timeSlot}
               >
                 {submitting && <span className="spinner-ring light" aria-hidden="true" />}
                 {submitting ? 'Confirming Slot…' : 'Confirm Appointment'}
@@ -251,40 +359,54 @@ const BookAppointmentPage = () => {
         </section>
 
         <aside className="surface-cream">
-          <h2 style={{ fontSize: '1.6rem', marginBottom: '14px' }}>Booking Summary</h2>
-          <div style={{ display: 'grid', gap: '12px', fontSize: '0.92rem' }}>
+          <h2 className="section-title">Booking Summary</h2>
+          <div style={{ display: 'grid', gap: '12px', fontSize: '0.9rem' }}>
             <div>
               <span className="meta-label">Specialist</span>
+              <span className="meta-value">{selectedDoctor ? selectedDoctor.name : 'Not selected'}</span>
+            </div>
+            <div>
+              <span className="meta-label">Specialization</span>
+              <span className="meta-value">{selectedDoctor ? selectedDoctor.specialization : '—'}</span>
+            </div>
+            <div>
+              <span className="meta-label">Date &amp; Time</span>
               <span className="meta-value">
-                {selectedDoctor ? `${selectedDoctor.name} (${selectedDoctor.specialization})` : 'Not selected'}
+                {formatDisplayDate(date)} · {timeSlot || 'No slot selected'}
               </span>
             </div>
             <div>
-              <span className="meta-label">Schedule</span>
-              <span className="meta-value">
-                {date} at {timeSlot}
-              </span>
-            </div>
-            <div>
-              <span className="meta-label">Visit Mode</span>
+              <span className="meta-label">Visit Type</span>
               <span className="meta-value" style={{ textTransform: 'capitalize' }}>
                 {visitType}
               </span>
             </div>
-            <div
-              style={{
-                marginTop: '8px',
-                paddingTop: '14px',
-                borderTop: '1px solid var(--border-subtle)',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'baseline',
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>Payable fee:</span>
-              <span style={{ fontFamily: 'var(--font-serif)', fontSize: '2rem', color: 'var(--forest)' }}>
-                ₹{payableFee}
-              </span>
+            <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '12px', display: 'grid', gap: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem' }}>
+                <span style={{ color: 'var(--charcoal-muted)' }}>Original consultation fee</span>
+                <span>₹{originalFee}</span>
+              </div>
+              {visitType === 'video' && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', color: 'var(--forest)' }}>
+                  <span>Video consultation discount (20%)</span>
+                  <span>-₹{discountAmount}</span>
+                </div>
+              )}
+              <div
+                style={{
+                  marginTop: '6px',
+                  paddingTop: '10px',
+                  borderTop: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'baseline',
+                }}
+              >
+                <span style={{ fontWeight: 700 }}>Payable fee:</span>
+                <span style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--forest)' }}>
+                  ₹{payableFee}
+                </span>
+              </div>
             </div>
           </div>
         </aside>

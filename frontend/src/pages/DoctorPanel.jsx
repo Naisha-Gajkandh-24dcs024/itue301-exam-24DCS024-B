@@ -10,6 +10,8 @@ const NEXT_STATUS_LABEL = {
   'in-consultation': 'Complete Visit',
 };
 
+const WORKFLOW_STEPS = ['booked', 'checked-in', 'in-consultation', 'completed'];
+
 const formatDateDDMMYYYY = (dateValue) => {
   const d = new Date(dateValue);
   if (Number.isNaN(d.getTime())) return '--/--/----';
@@ -18,13 +20,23 @@ const formatDateDDMMYYYY = (dateValue) => {
   return `${day}/${month}/${d.getUTCFullYear()}`;
 };
 
+const getTodayUtcIsoPrefix = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
 const DoctorPanel = () => {
-  const { token, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const navigate = useNavigate();
 
   const [appointments, setAppointments] = useState([]);
   const [doctors, setDoctors] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [togglingDoctorId, setTogglingDoctorId] = useState(null);
+  const [updatingApptId, setUpdatingApptId] = useState(null);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
@@ -50,7 +62,7 @@ const DoctorPanel = () => {
         const docData = await docRes.json();
 
         if (!apptRes.ok) throw new Error(apptData.message || 'Failed to load appointments.');
-        if (!docRes.ok) throw new Error(docData.message || 'Failed to load doctors.');
+        if (!docRes.ok) throw new Error(docData.message || 'Failed to load specialists.');
 
         setAppointments(apptData.appointments || []);
         setDoctors(docData.doctors || []);
@@ -67,6 +79,7 @@ const DoctorPanel = () => {
   const handleAdvanceStatus = async (appointmentId) => {
     setFeedback('');
     setError('');
+    setUpdatingApptId(appointmentId);
     try {
       const res = await fetch(`${API_URL}/appointments/${appointmentId}/status`, {
         method: 'PATCH',
@@ -84,7 +97,7 @@ const DoctorPanel = () => {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.message || 'Failed to update status.');
+        setError(data.message || 'Failed to update appointment status.');
         return;
       }
 
@@ -95,13 +108,16 @@ const DoctorPanel = () => {
         `Appointment ${data.appointment.appointmentNo} moved to "${data.appointment.status}".`
       );
     } catch {
-      setError('Network error updating appointment status.');
+      setError('Network error while updating appointment status.');
+    } finally {
+      setUpdatingApptId(null);
     }
   };
 
   const handleToggleAvailability = async (doctorId) => {
     setFeedback('');
     setError('');
+    setTogglingDoctorId(doctorId);
     try {
       const res = await fetch(`${API_URL}/doctors/${doctorId}`, {
         method: 'PATCH',
@@ -130,9 +146,20 @@ const DoctorPanel = () => {
         `${data.doctor.name} is now ${data.doctor.isAvailable ? 'Available' : 'Unavailable'} (cache invalidated).`
       );
     } catch {
-      setError('Network error toggling availability.');
+      setError('Network error while toggling availability.');
+    } finally {
+      setTogglingDoctorId(null);
     }
   };
+
+  const todayPrefix = getTodayUtcIsoPrefix();
+  const todaysCount = appointments.filter(
+    (a) => a.date && String(a.date).startsWith(todayPrefix) && a.status !== 'cancelled'
+  ).length;
+  const activeQueueCount = appointments.filter((a) =>
+    ['booked', 'checked-in', 'in-consultation'].includes(a.status)
+  ).length;
+  const completedCount = appointments.filter((a) => a.status === 'completed').length;
 
   return (
     <main className="main-container page-enter">
@@ -140,24 +167,40 @@ const DoctorPanel = () => {
         <div>
           <h1 className="page-title">Doctor Consultation Panel</h1>
           <p className="page-subtitle">
-            Advance patient visits through the clinical workflow and manage specialist availability.
+            Signed in as <strong>{user?.name || 'Doctor'}</strong> — manage specialist availability and
+            advance patient visits.
           </p>
         </div>
       </div>
 
+      <section className="stats-row" aria-label="Doctor overview metrics">
+        <div className="stat-card">
+          <div className="stat-label">Today&apos;s Active Visits</div>
+          <div className="stat-value">{todaysCount}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">In Patient Queue</div>
+          <div className="stat-value">{activeQueueCount}</div>
+        </div>
+        <div className="stat-card">
+          <div className="stat-label">Completed Consultations</div>
+          <div className="stat-value">{completedCount}</div>
+        </div>
+      </section>
+
       {feedback && (
-        <div className="alert alert-success" role="status" style={{ marginBottom: '18px' }}>
+        <div className="alert alert-success" role="status" style={{ marginBottom: '16px' }}>
           {feedback}
         </div>
       )}
       {error && (
-        <div className="alert alert-error" role="alert" style={{ marginBottom: '18px' }}>
+        <div className="alert alert-error" role="alert" style={{ marginBottom: '16px' }}>
           {error}
         </div>
       )}
 
-      <section className="surface-card" style={{ marginBottom: '26px' }}>
-        <h2 style={{ fontSize: '1.55rem', marginBottom: '14px' }}>Specialist Availability</h2>
+      <section className="surface-card" style={{ marginBottom: '22px' }}>
+        <h2 className="section-title">Specialist Availability</h2>
         {loading ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <span className="spinner-ring" aria-hidden="true" />
@@ -165,65 +208,94 @@ const DoctorPanel = () => {
           </div>
         ) : (
           <div className="doctor-list-grid">
-            {doctors.map((doc) => (
-              <div key={doc._id} className="surface-cream" style={{ display: 'grid', gap: '10px' }}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{doc.name}</div>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--charcoal-muted)' }}>
-                    {doc.specialization} · ₹{doc.consultationFee}
+            {doctors.map((doc) => {
+              const isToggling = togglingDoctorId === doc._id;
+              return (
+                <div key={doc._id} className="surface-cream" style={{ display: 'grid', gap: '10px' }}>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{doc.name}</div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--charcoal-muted)' }}>
+                      {doc.specialization} · ₹{doc.consultationFee}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        fontSize: '0.82rem',
+                        fontWeight: 600,
+                        color: doc.isAvailable ? 'var(--forest)' : '#8F472D',
+                      }}
+                    >
+                      <span className={`status-dot ${doc.isAvailable ? 'available' : 'unavailable'}`} />
+                      {doc.isAvailable ? 'Available' : 'Unavailable'}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      disabled={isToggling}
+                      style={{ minHeight: '34px', padding: '5px 12px', fontSize: '0.82rem' }}
+                      onClick={() => handleToggleAvailability(doc._id)}
+                    >
+                      {isToggling && <span className="spinner-ring" aria-hidden="true" />}
+                      {isToggling ? 'Updating…' : 'Toggle'}
+                    </button>
                   </div>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span
-                    style={{
-                      fontSize: '0.82rem',
-                      fontWeight: 600,
-                      color: doc.isAvailable ? 'var(--forest)' : '#8F472D',
-                    }}
-                  >
-                    {doc.isAvailable ? 'Available' : 'Unavailable'}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-outline"
-                    style={{ padding: '6px 12px', fontSize: '0.82rem' }}
-                    onClick={() => handleToggleAvailability(doc._id)}
-                  >
-                    Toggle
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
 
       <section className="surface-card">
-        <h2 style={{ fontSize: '1.55rem', marginBottom: '14px' }}>Patient Queue</h2>
+        <h2 className="section-title">Patient Appointment Queue</h2>
         {loading ? (
           <div className="appointments-grid">
             <div className="skeleton" />
             <div className="skeleton" />
           </div>
         ) : appointments.length === 0 ? (
-          <p style={{ color: 'var(--charcoal-muted)' }}>No appointments scheduled yet.</p>
+          <p style={{ color: 'var(--charcoal-muted)', margin: 0 }}>
+            No patient appointments scheduled yet.
+          </p>
         ) : (
           <div className="appointments-grid">
             {appointments.map((appt) => {
               const nextLabel = NEXT_STATUS_LABEL[appt.status];
+              const activeStepIndex = WORKFLOW_STEPS.indexOf(appt.status);
+              const isUpdating = updatingApptId === appt._id;
+
               return (
                 <article key={appt._id} className="appointment-card">
                   <div className="appointment-card-top">
-                    <div>
+                    <div style={{ minWidth: 0 }}>
                       <div className="appointment-no">{appt.appointmentNo}</div>
                       <h3 className="appointment-doctor">
                         {appt.patientId?.name || 'Patient'}
                       </h3>
-                      <div style={{ fontSize: '0.82rem', color: 'var(--charcoal-muted)' }}>
-                        with {appt.doctorId?.name || 'Doctor'}
+                      <div style={{ fontSize: '0.8rem', color: 'var(--charcoal-muted)' }}>
+                        {appt.doctorId?.name || 'Doctor'}
                       </div>
                     </div>
                     <span className="role-pill">{appt.status}</span>
+                  </div>
+
+                  <div className="mini-timeline" aria-label={`Clinical workflow: ${appt.status}`}>
+                    {WORKFLOW_STEPS.map((step, idx) => (
+                      <span
+                        key={step}
+                        className={`timeline-step ${
+                          appt.status === 'cancelled'
+                            ? 'cancelled'
+                            : idx <= activeStepIndex
+                              ? 'done'
+                              : ''
+                        }`}
+                        title={step}
+                      />
+                    ))}
                   </div>
 
                   <div className="appointment-meta">
@@ -237,8 +309,9 @@ const DoctorPanel = () => {
                     </div>
                     <div>
                       <span className="meta-label">Visit Type</span>
-                      <span className="meta-value" style={{ textTransform: 'capitalize' }}>
-                        {appt.visitType}
+                      <span className="meta-value" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ textTransform: 'capitalize' }}>{appt.visitType}</span>
+                        {appt.visitType === 'video' && <span className="video-badge">VIDEO</span>}
                       </span>
                     </div>
                     <div>
@@ -249,15 +322,18 @@ const DoctorPanel = () => {
 
                   <div className="appointment-card-footer">
                     <span style={{ fontSize: '0.8rem', color: 'var(--charcoal-muted)' }}>
-                      {appt.patientId?.phone || ''}
+                      {appt.patientId?.phone || 'No phone'}
                     </span>
                     {nextLabel && (
                       <button
                         type="button"
                         className="btn btn-primary"
+                        disabled={isUpdating}
+                        style={{ minHeight: '36px', padding: '6px 14px', fontSize: '0.85rem' }}
                         onClick={() => handleAdvanceStatus(appt._id)}
                       >
-                        {nextLabel}
+                        {isUpdating && <span className="spinner-ring light" aria-hidden="true" />}
+                        {isUpdating ? 'Updating…' : nextLabel}
                       </button>
                     )}
                   </div>

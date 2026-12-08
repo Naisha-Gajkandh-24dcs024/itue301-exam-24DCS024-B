@@ -138,7 +138,7 @@ MediSlot reaches **Level 2** of the Richardson Maturity Model. It models distinc
 | Build Configuration | Main JS Bundle (`index-*.js`) | Lazy `DoctorPanel` Chunk | Notes |
 | --- | --- | --- | --- |
 | Before `React.lazy` | `[Pending baseline build]` | None | Measure if built with eager import |
-| After `React.lazy` + `Suspense` | `187.97 kB` (gzip: `60.37 kB`) | `5.72 kB` (gzip: `1.91 kB`) | Verified via `npm run build` (`DoctorPanel-Cnv4-ByT.js`) |
+| After `React.lazy` + `Suspense` | `194.42 kB` (gzip: `61.98 kB`) | `7.76 kB` (gzip: `2.45 kB`) | Verified via `npm run build` (`DoctorPanel-DCCZ4LOj.js`) |
 
 ---
 

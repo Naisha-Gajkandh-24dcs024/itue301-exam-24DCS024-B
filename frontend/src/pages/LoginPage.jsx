@@ -13,6 +13,7 @@ const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -24,13 +25,20 @@ const LoginPage = () => {
   }, [token, role, navigate]);
 
   const validateForm = () => {
-    if (!email.trim() || !password) {
-      return 'Email and password are required.';
+    if (!email.trim() || !/^\S+@\S+\.\S+$/.test(email.trim())) {
+      return 'Please enter a valid email address.';
+    }
+    if (!password) {
+      return 'Please enter your password.';
     }
     if (mode === 'register') {
-      if (!name.trim()) return 'Full name is required.';
-      if (!/^\d{10}$/.test(phone.trim())) return 'Phone number must be exactly 10 digits.';
-      if (password.length < 6) return 'Password must be at least 6 characters.';
+      if (!name.trim()) return 'Please enter your full name.';
+      if (!/^\d{10}$/.test(phone.trim())) {
+        return 'Phone number must be exactly 10 digits.';
+      }
+      if (password.length < 6) {
+        return 'Password must be at least 6 characters long.';
+      }
     }
     return '';
   };
@@ -62,30 +70,37 @@ const LoginPage = () => {
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.message || 'Authentication failed. Please check your details.');
+        setError(data.message || 'Unable to sign in. Please check your credentials.');
         return;
       }
 
       if (mode === 'register') {
-        setSuccessMsg('Account created successfully. Please sign in with your credentials.');
+        setSuccessMsg('Patient account created. You can now sign in with your email and password.');
         setMode('login');
         setPassword('');
+        setShowPassword(false);
         return;
       }
 
       login({ user: data.user, token: data.token });
       navigate(data.user.role === 'doctor' ? '/doctor' : '/book', { replace: true });
     } catch {
-      setError('Unable to reach MediSlot server. Please verify the backend is running.');
+      setError('Unable to connect to MediSlot right now. Please try again in a moment.');
     } finally {
       setLoading(false);
     }
   };
 
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setError('');
+    setSuccessMsg('');
+  };
+
   return (
     <main className="auth-layout page-enter">
       <section>
-        <div className="emblem-wrapper" style={{ marginBottom: '22px' }}>
+        <div className="emblem-wrapper" style={{ marginBottom: '20px' }}>
           <div className="emblem-ring" aria-hidden="true" />
           <div className="emblem-ring-inner" aria-hidden="true" />
           <div className="emblem-core" aria-hidden="true">
@@ -98,70 +113,62 @@ const LoginPage = () => {
         <p
           style={{
             textTransform: 'uppercase',
-            letterSpacing: '0.1em',
-            fontSize: '0.78rem',
+            letterSpacing: '0.08em',
+            fontSize: '0.76rem',
             fontWeight: 700,
             color: 'var(--forest)',
-            marginBottom: '10px',
+            marginBottom: '8px',
           }}
         >
           Multi-Speciality Care Coordination
         </p>
-        <h1 style={{ fontSize: '3.1rem', lineHeight: 1.06, marginBottom: '16px' }}>
+        <h1 className="editorial-accent" style={{ fontSize: '2.35rem', lineHeight: 1.15, marginBottom: '14px' }}>
           Calm, conflict-free clinic scheduling.
         </h1>
-        <p style={{ color: 'var(--charcoal-muted)', fontSize: '1.02rem', maxWidth: '460px' }}>
-          Book verified time slots with specialists, choose in-person or discounted video
-          consultations, and track your visit status in real time.
+        <p style={{ color: 'var(--charcoal-muted)', fontSize: '0.98rem', maxWidth: '450px', marginBottom: '22px' }}>
+          Reserve verified 30-minute consultation slots, choose in-person or video visits with a 20%
+          discount, and follow your visit status in real time.
         </p>
 
-        <div
-          className="surface-cream"
-          style={{ marginTop: '28px', maxWidth: '460px', fontSize: '0.88rem' }}
-        >
-          <strong style={{ display: 'block', marginBottom: '6px', color: 'var(--forest)' }}>
-            Seeded Clinic Accounts
-          </strong>
-          <div>Patient: <code>patient@medislot.in</code> / <code>Patient@123</code></div>
-          <div>Doctor: <code>doctor@medislot.in</code> / <code>Doctor@123</code></div>
+        <div className="surface-cream" style={{ maxWidth: '450px', display: 'grid', gap: '8px', fontSize: '0.88rem' }}>
+          <div style={{ fontWeight: 600, color: 'var(--forest)' }}>What you can do in MediSlot</div>
+          <div>1. Browse specialist availability and transparent consultation fees</div>
+          <div>2. Book conflict-free morning slots (09:00 – 12:30)</div>
+          <div>3. Track check-in, consultation, and completion updates</div>
         </div>
       </section>
 
       <section className="surface-card">
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '22px' }}>
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }} role="tablist" aria-label="Authentication mode">
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
             className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-outline'}`}
             style={{ flex: 1 }}
-            onClick={() => {
-              setMode('login');
-              setError('');
-              setSuccessMsg('');
-            }}
+            onClick={() => switchMode('login')}
           >
             Sign In
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
             className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-outline'}`}
             style={{ flex: 1 }}
-            onClick={() => {
-              setMode('register');
-              setError('');
-              setSuccessMsg('');
-            }}
+            onClick={() => switchMode('register')}
           >
             Register Patient
           </button>
         </div>
 
-        <h2 style={{ fontSize: '1.8rem', marginBottom: '6px' }}>
+        <h2 style={{ fontSize: '1.45rem', marginBottom: '4px' }}>
           {mode === 'login' ? 'Welcome back' : 'Create patient account'}
         </h2>
-        <p style={{ color: 'var(--charcoal-muted)', fontSize: '0.9rem', marginBottom: '20px' }}>
+        <p style={{ color: 'var(--charcoal-muted)', fontSize: '0.9rem', marginBottom: '18px' }}>
           {mode === 'login'
-            ? 'Enter your credentials to access your MediSlot portal.'
-            : 'Register as a patient to book and manage clinic appointments.'}
+            ? 'Sign in with your registered email and password.'
+            : 'New patients can register below to book clinic appointments.'}
         </p>
 
         {error && (
@@ -189,12 +196,13 @@ const LoginPage = () => {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Aarav Patel"
+                  autoComplete="name"
                 />
               </div>
 
               <div className="form-group">
                 <label className="form-label" htmlFor="phone">
-                  Phone Number (10 digits)
+                  Mobile Number
                 </label>
                 <input
                   id="phone"
@@ -202,8 +210,9 @@ const LoginPage = () => {
                   className="form-control"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="9876543210"
+                  placeholder="10-digit mobile number"
                   maxLength={10}
+                  autoComplete="tel"
                 />
               </div>
             </>
@@ -220,6 +229,7 @@ const LoginPage = () => {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@example.com"
+              autoComplete="email"
             />
           </div>
 
@@ -227,14 +237,28 @@ const LoginPage = () => {
             <label className="form-label" htmlFor="password">
               Password
             </label>
-            <input
-              id="password"
-              type="password"
-              className="form-control"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 6 characters"
-            />
+            <div className="password-field">
+              <input
+                id="password"
+                type={showPassword ? 'text' : 'password'}
+                className="form-control"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            {mode === 'register' && (
+              <span className="form-hint">Must be at least 6 characters long.</span>
+            )}
           </div>
 
           <button type="submit" className="btn btn-primary" disabled={loading}>
@@ -245,7 +269,7 @@ const LoginPage = () => {
                 : 'Creating account…'
               : mode === 'login'
                 ? 'Sign In to MediSlot'
-                : 'Register Account'}
+                : 'Create Patient Account'}
           </button>
         </form>
       </section>
