@@ -1,6 +1,6 @@
 # MediSlot — Clinic Appointment Booking System
 
-**Course:** ITUE301: Advanced Web Development Frameworks (CHARUSAT — CSPIT)  
+**Course:** ITUE301: Advanced Web Development Frameworks (CHARUSAT )  
 **Set:** Set B  
 **Repository:** `itue301-exam-24DCS024-A`
 
